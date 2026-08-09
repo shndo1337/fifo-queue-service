@@ -99,8 +99,14 @@ func openPool(dsn string) (*pgxpool.Pool, error) {
 func applyMigrations(pool *pgxpool.Pool) error {
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
-		DROP TABLE IF EXISTS orders, idempotency_keys, grants,
-			queue_tickets, product_slots, products CASCADE`); err != nil {
+		DO $$
+		DECLARE name text;
+		BEGIN
+			FOR name IN SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+			LOOP
+				EXECUTE format('DROP TABLE IF EXISTS public.%I CASCADE', name);
+			END LOOP;
+		END $$`); err != nil {
 		return fmt.Errorf("очистка схемы: %w", err)
 	}
 
