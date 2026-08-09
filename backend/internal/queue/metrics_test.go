@@ -64,6 +64,26 @@ func TestAvailableCountsBatch(t *testing.T) {
 	}
 }
 
+func TestAvailableCountsWithoutArguments(t *testing.T) {
+	svc, productID := newService(t, 3, DefaultTTL)
+	other := productID + "-other"
+	seedProduct(t, requirePool(t), other, 2)
+
+	counts, err := svc.AvailableCounts(context.Background())
+	if err != nil {
+		t.Fatalf("AvailableCounts: %v", err)
+	}
+	if len(counts) == 0 {
+		t.Fatal("срез по всем товарам пуст")
+	}
+	if counts[productID] != 3 {
+		t.Errorf("%s: %d, ожидалось 3", productID, counts[productID])
+	}
+	if counts[other] != 2 {
+		t.Errorf("%s: %d, ожидалось 2", other, counts[other])
+	}
+}
+
 func TestAddSlots(t *testing.T) {
 	svc, productID := newService(t, 0, DefaultTTL)
 	ctx := context.Background()

@@ -182,6 +182,68 @@ func TestFIFOOrder(t *testing.T) {
 	}
 }
 
+func TestETAAccountsForSlotCount(t *testing.T) {
+	const (
+		slots = 3
+		ttl   = time.Minute
+	)
+
+	svc, productID := newService(t, slots, ttl)
+
+	for _, u := range []string{"user-a", "user-b", "user-c"} {
+		if st := mustJoin(t, svc, u, productID); st.State != StateGranted {
+			t.Fatalf("%s в состоянии %s, ожидалось granted", u, st.State)
+		}
+	}
+
+	rounds := map[string]int{"user-d": 1, "user-e": 1, "user-f": 1, "user-g": 2}
+	for _, u := range []string{"user-d", "user-e", "user-f", "user-g"} {
+		st := mustJoin(t, svc, u, productID)
+		if st.ETASeconds == nil {
+			t.Fatalf("нет оценки ожидания у %s", u)
+		}
+		want := int(float64(rounds[u]) * ttl.Seconds() * etaSafetyFactor)
+		if *st.ETASeconds != want {
+			t.Errorf("оценка для %s: %d, ожидалось %d (кругов раздачи: %d)",
+				u, *st.ETASeconds, want, rounds[u])
+		}
+	}
+}
+
+func TestTerminalTicketStateIsFinal(t *testing.T) {
+	svc, productID := newService(t, 1, DefaultTTL)
+	ctx := context.Background()
+	pool := requirePool(t)
+
+	st := mustJoin(t, svc, "user-a", productID)
+	if st.Grant == nil {
+		t.Fatal("право не выдано")
+	}
+	if _, err := svc.ConsumeGrant(ctx, "user-a", productID, st.Grant.Token); err != nil {
+		t.Fatalf("оформление заказа: %v", err)
+	}
+
+	var ticketID int64
+	if err := pool.QueryRow(ctx,
+		`SELECT id FROM queue_tickets WHERE user_id = $1 AND product_id = $2`,
+		"user-a", productID).Scan(&ticketID); err != nil {
+		t.Fatalf("чтение тикета: %v", err)
+	}
+
+	if err := setTicketStatus(ctx, pool, ticketID, StateReleased); err != nil {
+		t.Fatalf("setTicketStatus: %v", err)
+	}
+
+	var got State
+	if err := pool.QueryRow(ctx,
+		`SELECT status FROM queue_tickets WHERE id = $1`, ticketID).Scan(&got); err != nil {
+		t.Fatalf("перечитывание тикета: %v", err)
+	}
+	if got != StateConsumed {
+		t.Fatalf("статус тикета: %s, ожидалось consumed", got)
+	}
+}
+
 // TestGrantIsNotTransferable — утёкший токен в чужих руках бесполезен.
 func TestGrantIsNotTransferable(t *testing.T) {
 	svc, productID := newService(t, 1, DefaultTTL)

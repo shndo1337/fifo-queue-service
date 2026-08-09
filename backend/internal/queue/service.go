@@ -390,7 +390,7 @@ func (s *Service) buildStatus(ctx context.Context, q querier, userID, productID 
 	if err != nil {
 		return Status{}, fmt.Errorf("read position: %w", err)
 	}
-	eta := s.etaSeconds(pos)
+	eta := s.etaSeconds(pos, counts.Free+counts.Held)
 
 	return Status{
 		State:       StateWaiting,
@@ -462,6 +462,10 @@ func rejoinOrLeave(counts slotCounts) NextAction {
 	return ActionBrowseSimilar
 }
 
-func (s *Service) etaSeconds(position int) int {
-	return int(float64(position) * s.ttl.Seconds() * etaSafetyFactor)
+func (s *Service) etaSeconds(position, slots int) int {
+	if slots < 1 {
+		slots = 1
+	}
+	rounds := (position + slots - 1) / slots
+	return int(float64(rounds) * s.ttl.Seconds() * etaSafetyFactor)
 }

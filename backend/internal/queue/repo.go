@@ -2,6 +2,7 @@ package queue
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -135,14 +136,21 @@ func createGrant(
 
 func setTicketStatus(ctx context.Context, q querier, ticketID int64, status State) error {
 	_, err := q.Exec(ctx, `
-		UPDATE queue_tickets SET status = $2, updated_at = now() WHERE id = $1`,
+		UPDATE queue_tickets SET status = $2, updated_at = now()
+		WHERE id = $1 AND status IN ('waiting', 'granted')`,
 		ticketID, string(status))
 	return err
 }
 
 func setSlotStatus(ctx context.Context, q querier, slotID int64, status string) error {
-	_, err := q.Exec(ctx, `UPDATE product_slots SET status = $2 WHERE id = $1`, slotID, status)
-	return err
+	tag, err := q.Exec(ctx, `UPDATE product_slots SET status = $2 WHERE id = $1`, slotID, status)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("экземпляр %d не найден", slotID)
+	}
+	return nil
 }
 
 func activeGrantByTicket(ctx context.Context, q querier, ticketID int64) (grantRow, error) {

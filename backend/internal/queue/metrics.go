@@ -45,11 +45,11 @@ func (s *Service) Metrics(ctx context.Context) (Metrics, error) {
 	if err := s.pool.QueryRow(ctx, `
 		SELECT
 			coalesce(percentile_cont(0.5) WITHIN GROUP (
-				ORDER BY extract(epoch FROM updated_at - created_at)), 0),
+				ORDER BY extract(epoch FROM g.created_at - t.created_at)), 0),
 			coalesce(percentile_cont(0.95) WITHIN GROUP (
-				ORDER BY extract(epoch FROM updated_at - created_at)), 0)
-		FROM queue_tickets
-		WHERE status IN ('consumed', 'expired', 'released', 'sold_out')`,
+				ORDER BY extract(epoch FROM g.created_at - t.created_at)), 0)
+		FROM grants g
+		JOIN queue_tickets t ON t.id = g.ticket_id`,
 	).Scan(&m.WaitP50Seconds, &m.WaitP95Seconds); err != nil {
 		return Metrics{}, fmt.Errorf("wait percentiles: %w", err)
 	}

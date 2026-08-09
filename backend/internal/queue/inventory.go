@@ -6,6 +6,10 @@ import (
 )
 
 func (s *Service) AvailableCounts(ctx context.Context, productIDs ...string) (map[string]int, error) {
+	if productIDs == nil {
+		productIDs = []string{}
+	}
+
 	rows, err := s.pool.Query(ctx, `
 		SELECT product_id, count(*) FILTER (WHERE status = 'free')
 		FROM product_slots
